@@ -1,8 +1,8 @@
 name: release
 
-# 打 tag 即发版：v0.1.0 → Release "v0.1.0"，附件包含
-#   dsh-per-session-folder-<version>.zip         可直接安装的插件包
-#   dsh-per-session-folder-<version>-source.zip  源码包
+# 打 tag 即发版：v0.1.0 → Release "v0.1.0"，附件包含可直接安装的插件包
+#   dsh-per-session-folder-<version>.zip
+# 源码压缩包由 GitHub 在 Release 页面自动生成，工作流不再单独打包。
 on:
   push:
     tags:
@@ -94,20 +94,6 @@ jobs:
           ls -lh "dist/${NAME}-${VERSION}.zip"
           echo "plugin_zip=dist/${NAME}-${VERSION}.zip" >> "$GITHUB_OUTPUT"
 
-      - name: Build source archive
-        id: source
-        run: |
-          set -euo pipefail
-          VERSION="${{ steps.version.outputs.version }}"
-          NAME="dsh-per-session-folder"
-          git archive \
-            --format=zip \
-            --prefix="${NAME}-${VERSION}/" \
-            -o "dist/${NAME}-${VERSION}-source.zip" \
-            HEAD
-          ls -lh "dist/${NAME}-${VERSION}-source.zip"
-          echo "source_zip=dist/${NAME}-${VERSION}-source.zip" >> "$GITHUB_OUTPUT"
-
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -129,59 +115,6 @@ jobs:
             ### 附件
 
             - `dsh-per-session-folder-${{ steps.version.outputs.version }}.zip`：插件包
-            - `dsh-per-session-folder-${{ steps.version.outputs.version }}-source.zip`：源码包
           files: |
             ${{ steps.package.outputs.plugin_zip }}
-            ${{ steps.source.outputs.source_zip }}
 
-  publish-npm:
-    name: publish to npm
-    needs: release
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # Node 24 ships npm >= 11.5.1, which is required for trusted publishing (OIDC).
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          registry-url: https://registry.npmjs.org
-
-      - name: Decide how to publish
-        id: gate
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          set -euo pipefail
-          VERSION="$(node -p "require('./package.json').version")"
-          echo "npm $(npm --version), version under release: ${VERSION}"
-
-          if npm view "dsh-per-session-folder@${VERSION}" version >/dev/null 2>&1; then
-            echo "::notice::dsh-per-session-folder@${VERSION} already exists on npm — nothing to publish."
-            echo "mode=skip" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [ -n "${NPM_TOKEN}" ]; then
-            echo "::notice::publishing with the NPM_TOKEN secret (legacy path — npm removes direct publishing in January 2027)."
-            echo "mode=token" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::publishing with trusted publishing (OIDC), no token used."
-            echo "mode=oidc" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Publish with token
-        if: steps.gate.outputs.mode == 'token'
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Publish with trusted publishing (OIDC)
-        if: steps.gate.outputs.mode == 'oidc'
-        run: npm publish --access public --provenance
