@@ -177,11 +177,15 @@ node test/client-smoke.mjs    # 客户端注册、页签、表格、总开关
 
 1. 改 `package.json` 的 `version`（如 `0.1.0`），提交。
 2. 打同名 tag 并推送：`git tag v0.1.0 && git push origin v0.1.0`。
-3. GitHub Actions（`.github/workflows/release.yml`）校验 tag 与 `package.json` 一致、跑全部离线测试、生成
+3. GitHub Actions（`.github/workflows/release.yml`）的 `release` job 校验 tag 与 `package.json` 一致、跑全部离线测试、生成
    - `dsh-per-session-folder-<version>.zip`：可直接给 DSH 安装的插件包；
    - `dsh-per-session-folder-<version>-source.zip`：源码包（`git archive`），
    然后自动创建 Release 并附上这两个文件，同时生成 Release Notes。
-4. Release 附件里的插件包，解压后按「安装 / 本地目录路径」的方式安装即可。
+4. 同一个工作流的 `publish-npm` job 在 Release 成功后把它发布到 npm（`npm publish --access public`），
+   这样「插件包名」安装方式才可用。需要在仓库的 Settings → Secrets and variables → Actions 里配置
+   `NPM_TOKEN`（npm 账号的 Automation token）；没配置、或该版本已在 npm 上时，这一步会打印 notice 并跳过，
+   不影响 Release。
+5. Release 附件里的插件包，解压后按「安装 / 本地目录路径」的方式安装即可。
 
 ## 排查
 

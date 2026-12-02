@@ -60,7 +60,7 @@ C:\work\my-project\
 
 DSH 桌面端：左侧侧边栏 **插件 → 添加插件 → 安装第三方插件**，三种方式任选其一：
 
-1. **插件包名**：`dsh-per-session-folder`
+1. **插件包名**：`dsh-per-session-folder`（已发布到 npm 时可用）
 2. **GitHub 仓库地址**：`https://github.com/tangm421/dsh-per-session-folder`
 3. **本地目录路径**：如 `D:\dsh-plugins\dsh-per-session-folder`
 
