@@ -181,11 +181,15 @@ node test/client-smoke.mjs    # 客户端注册、页签、表格、总开关
    - `dsh-per-session-folder-<version>.zip`：可直接给 DSH 安装的插件包；
    - `dsh-per-session-folder-<version>-source.zip`：源码包（`git archive`），
    然后自动创建 Release 并附上这两个文件，同时生成 Release Notes。
-4. 同一个工作流的 `publish-npm` job 在 Release 成功后把它发布到 npm（`npm publish --access public`），
-   这样「插件包名」安装方式才可用。需要在仓库的 Settings → Secrets and variables → Actions 里配置
-   `NPM_TOKEN`（npm 账号的 Automation token）；没配置、或该版本已在 npm 上时，这一步会打印 notice 并跳过，
-   不影响 Release。
-5. Release 附件里的插件包，解压后按「安装 / 本地目录路径」的方式安装即可。
+4. 同一个工作流的 `publish-npm` job 在 Release 成功后发布到 npm，这样「插件包名」安装方式才可用：
+   - 优先走 **trusted publishing（OIDC）**：先在 npm 包设置里添加 GitHub Actions 可信发布者（仓库 + 工作流文件 `release.yml`），
+     workflow 用 `id-token: write` 换取短时凭证，不需要任何 secret，并自动生成 provenance；
+   - 仓库里若仍配置了 `NPM_TOKEN` secret，则退回 token 方式（npm 将于 2027 年 1 月取消"绕过 2FA 直接发布"的 token）；
+   - 版本已存在、或可信发布者尚未配置时，这一步会失败/跳过，不影响 Release 产物本身。
+5. **首次发布必须手动**：npm 不允许为尚不存在的包配置可信发布者。先在本地登录并发布一次
+   （`npm login` → `npm publish --access public`），再到包设置里启用可信发布；之后每次打 tag 全自动。
+6. Release 附件里的插件包，解压后按「安装 / 本地目录路径」的方式安装即可。
+
 
 ## 排查
 

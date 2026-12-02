@@ -140,42 +140,48 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Node 24 ships npm >= 11.5.1, which is required for trusted publishing (OIDC).
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           registry-url: https://registry.npmjs.org
 
-      - name: Check token and published version
+      - name: Decide how to publish
         id: gate
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./package.json').version")"
+          echo "npm $(npm --version), version under release: ${VERSION}"
 
-          if [ -z "${NPM_TOKEN}" ]; then
-            echo "::notice::secret NPM_TOKEN is not set — skipping npm publish. Add it in Settings → Secrets and variables → Actions to enable."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
+          if npm view "dsh-per-session-folder@${VERSION}" version >/dev/null 2>&1; then
+            echo "::notice::dsh-per-session-folder@${VERSION} already exists on npm — nothing to publish."
+            echo "mode=skip" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          PUBLISHED="$(npm view "dsh-per-session-folder@${VERSION}" version 2>/dev/null || true)"
-          if [ -n "${PUBLISHED}" ]; then
-            echo "::notice::dsh-per-session-folder@${VERSION} already exists on npm — skipping publish."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [ -n "${NPM_TOKEN}" ]; then
+            echo "::notice::publishing with the NPM_TOKEN secret (legacy path — npm removes direct publishing in January 2027)."
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::publishing with trusted publishing (OIDC), no token used."
+            echo "mode=oidc" >> "$GITHUB_OUTPUT"
           fi
 
-          echo "publish=true" >> "$GITHUB_OUTPUT"
-
-      - name: Publish
-        if: steps.gate.outputs.publish == 'true'
+      - name: Publish with token
+        if: steps.gate.outputs.mode == 'token'
         run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Publish with trusted publishing (OIDC)
+        if: steps.gate.outputs.mode == 'oidc'
+        run: npm publish --access public --provenance
