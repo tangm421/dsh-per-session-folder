@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Session Folders",
+    "description": "Gives every session a frozen folder ({time}-{first-message excerpt}-{session id prefix}) inside the current workspace and injects a convention prompt that routes temp files, intermediates and final deliverables. Soft isolation only: cwd and sandbox stay untouched.",
+    "detail": "docs/DETAIL.md"
+  }
+}

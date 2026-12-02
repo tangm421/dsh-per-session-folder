@@ -1,0 +1,135 @@
+name: release
+
+# 打 tag 即发版：v0.1.0 → Release "v0.1.0"，附件包含
+#   dsh-per-session-folder-<version>.zip         可直接安装的插件包
+#   dsh-per-session-folder-<version>-source.zip  源码包
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: build and publish
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Verify tag matches package.json
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="${GITHUB_REF_NAME#v}"
+          echo "package.json version: ${VERSION}"
+          echo "tag:                  ${GITHUB_REF_NAME}"
+          if [ "${VERSION}" != "${TAG}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}."
+            echo "::error::bump package.json version, commit, then re-tag."
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Package metadata check
+        run: |
+          set -euo pipefail
+          node -e "
+            const p = require('./package.json')
+            const must = [
+              ['dsh.bundle.patch', p.dsh?.bundle?.patch],
+              ['dsh.client.platform', p.dsh?.client?.platform],
+              ['name', p.name],
+              ['version', p.version],
+            ]
+            for (const [key, value] of must) {
+              if (!value) { console.error('missing ' + key); process.exit(1) }
+            }
+            if (p.dsh.client.platform !== 'web') { console.error('client platform must be web'); process.exit(1) }
+            console.log('package metadata ok')
+          "
+          node --check index.js
+          node --check lib/impl.js
+          node --check client.js
+
+      - name: Run offline tests
+        run: |
+          set -euo pipefail
+          for f in test/*.mjs; do
+            echo "== $f"
+            node "$f"
+          done
+
+      - name: Build plugin package
+        id: package
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          NAME="dsh-per-session-folder"
+
+          rm -rf dist
+          mkdir -p "dist/${NAME}"
+          # 只放运行所需文件：测试、CI、git 元数据不进插件包
+          cp -R \
+            package.json index.js lib client.js cordis.patch.yml \
+            icon.svg locale docs README.md LICENSE \
+            "dist/${NAME}/"
+
+          (cd dist && zip -qr "${NAME}-${VERSION}.zip" "${NAME}")
+          ls -lh "dist/${NAME}-${VERSION}.zip"
+          echo "plugin_zip=dist/${NAME}-${VERSION}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Build source archive
+        id: source
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          NAME="dsh-per-session-folder"
+          git archive \
+            --format=zip \
+            --prefix="${NAME}-${VERSION}/" \
+            -o "dist/${NAME}-${VERSION}-source.zip" \
+            HEAD
+          ls -lh "dist/${NAME}-${VERSION}-source.zip"
+          echo "source_zip=dist/${NAME}-${VERSION}-source.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: v${{ steps.version.outputs.version }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body: |
+            DeepSeek Harness 插件 `dsh-per-session-folder` v${{ steps.version.outputs.version }}。
+
+            ### 安装
+
+            1. 下载 `dsh-per-session-folder-${{ steps.version.outputs.version }}.zip` 并解压；
+            2. DSH 桌面端 → 左侧 **插件 → 添加插件 → 安装第三方插件**，选择解压后的目录；
+            3. 完全退出并重开 DSH，设置左侧出现「会话文件夹」。
+
+            也可以直接填 GitHub 仓库地址安装：`${{ github.server_url }}/${{ github.repository }}`。
+
+            ### 附件
+
+            - `dsh-per-session-folder-${{ steps.version.outputs.version }}.zip`：插件包
+            - `dsh-per-session-folder-${{ steps.version.outputs.version }}-source.zip`：源码包
+          files: |
+            ${{ steps.package.outputs.plugin_zip }}
+            ${{ steps.source.outputs.source_zip }}

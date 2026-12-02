@@ -1,0 +1,21 @@
+# Applied to the desktop profile when the bundle is installed. Every value here
+# is optional: the plugin falls back to the same defaults in lib/impl.js.
+- insert:
+    - id: per-session-folder
+      name: dsh-per-session-folder
+      config:
+        enabled: true
+        # open | first-message
+        createOn: first-message
+        # Relative to the session's own workspace; "." is the workspace root.
+        folderRoot: .
+        # Extra subfolders created in every session folder; tmp/ always exists.
+        categoryDirs:
+          - dir: tmp
+            hint: 临时文件、草稿、调试脚本与命令输出
+        scaffoldReadme: true
+        promptOrder: 3050
+        promptLanguage: zh
+        promptTemplate: ''
+        includeSubagents: false
+        contextMenuEnabled: true

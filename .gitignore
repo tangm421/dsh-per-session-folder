@@ -1,0 +1,17 @@
+# dependencies
+node_modules/
+
+# release builds / local packaging
+dist/
+*.zip
+
+# scratch files from local debugging
+.sbw-*
+.p*.cjs
+.*.log
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
